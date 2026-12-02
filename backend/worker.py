@@ -29,7 +29,8 @@ def execute(job, worker, downloader=arxiv.download, parse_converter=None):
     thread.start()
     temp_dir = STORAGE / 'tmp'
     temp_dir.mkdir(exist_ok=True)
-    temp = temp_dir / f"{job['id']}-{worker}.part"
+    safe_worker = ''.join(ch if ch.isalnum() or ch in '-_' else '_' for ch in str(worker))
+    temp = temp_dir / f"{job['id']}-{safe_worker}.part"
     last = [0.0]
     def report(total):
         if lost.is_set():
@@ -108,7 +109,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: shutdown.set())
 
     def run_lane(lane_name, job_types):
-        lane_worker = f'{worker}:{lane_name}'
+        lane_worker = f'{worker}-{lane_name}'
         while not shutdown.is_set():
             try:
                 job = claim(lane_worker, job_types=job_types)

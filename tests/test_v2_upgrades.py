@@ -351,3 +351,23 @@ def test_arxiv_import_falls_back_to_abs_page_on_api_403(tmp_path):
     assert info['authors'] == ['Alice Smith', 'Bob Chen']
     assert info['year'] == 2024 and info['doi'] == '10.1000/test-doi'
     assert out.read_bytes() == pdf_data
+
+
+def test_worker_execute_sanitizes_lane_worker_id_for_windows_temp_replace(client):
+    import httpx
+    from backend import arxiv, queue
+    from backend.worker import execute
+    from conftest import pdf_bytes
+
+    data = pdf_bytes(arxiv='2401.01234v1')
+
+    def downloader(payload, path, progress):
+        path.write_bytes(data)
+        return {'arxiv_id': '2401.01234', 'arxiv_version': 1, 'canonical': '2401.01234v1',
+                'title': 'Windows Safe Temp Name', 'authors': ['Tester'], 'year': 2024, 'doi': None}
+
+    jid = client.post('/papers/imports', json={'input': '2401.01234'}).json()['job_id']
+    # Even if a lane worker ID contains ':', temp file replacement must succeed on Windows NTFS.
+    claimed = queue.claim('worker-1234:interactive', job_types=('arxiv_import',))
+    execute(claimed, 'worker-1234:interactive', downloader)
+    assert queue.get_job(jid)['status'] == 'succeeded'
