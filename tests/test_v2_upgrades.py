@@ -391,6 +391,15 @@ def test_mjs_mime_type_forced_and_owner_locked_pdf_supported(client, tmp_path):
     res = client.post('/papers', files={'file': ('ieee-paper.pdf', buf.getvalue(), 'application/pdf')})
     assert res.status_code == 201
 
+    # Modern AES-256 owner-locked PDF (fails pypdf without cryptography, succeeds via PyMuPDF fallback)
+    d = fitz.open()
+    d.new_page().insert_text((72, 72), 'AES-256 publisher fixture')
+    aes_path = tmp_path / 'aes256.pdf'
+    d.save(aes_path, encryption=fitz.PDF_ENCRYPT_AES_256, owner_pw='owner', user_pw='')
+    d.close()
+    res_aes = client.post('/papers', files={'file': ('elsevier-aes256.pdf', aes_path.read_bytes(), 'application/pdf')})
+    assert res_aes.status_code == 201
+
     # Truly user-password-protected PDF is still cleanly rejected with 422
     w2 = PdfWriter()
     w2.add_blank_page(612, 792)

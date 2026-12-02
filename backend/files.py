@@ -56,10 +56,12 @@ def inspect_pdf(path):
             if reader.is_encrypted:
                 # Many academic publisher PDFs (IEEE/Elsevier/Springer/CNKI) set an owner
                 # permission lock with an empty user password; allow reading those cleanly.
+                # If pypdf lacks AES support (no `cryptography` wheel), raise RuntimeError
+                # so the native-C PyMuPDF fallback below handles decryption transparently.
                 try:
                     unlocked = reader.decrypt('')
-                except Exception:
-                    unlocked = 0
+                except Exception as dec_exc:
+                    raise RuntimeError('pypdf decrypt fallback') from dec_exc
                 if not unlocked:
                     raise ValueError('该 PDF 需要打开密码，暂不支持加密 PDF')
             count = len(reader.pages)
