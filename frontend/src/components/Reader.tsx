@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
-import {getDocument,GlobalWorkerOptions,type PDFDocumentProxy} from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import {getDocument,GlobalWorkerOptions,type PDFDocumentProxy} from 'pdfjs-dist/legacy/build/pdf.mjs';
+import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import {api,type Paper,type Region,type ParseRun,type Structure,type Job,type SourceStatus} from '../services/api';
 import {PdfPage} from './PdfPage';
 import {StructurePanel} from './StructurePanel';
@@ -114,11 +114,24 @@ export function Reader({paper,onBack}:{paper:Paper;onBack:()=>void}){
     setViewRun(pendingSource.current?.identity.paper_file_id===fid?pendingSource.current.identity.parse_run_id:sessionStorage.getItem('reader-run-'+fid));
     setCurrent(null);setRuns([]);setJob(null);setSource(null);setSourceJob(null);setError('');setSelection(null);setPassageSelection(null);setHighlights([]);setHlNotice(null);setHits([]);setLocated('');
     let live=true;
-    const task=getDocument('/api/files/'+fid+'/content');
-    task.promise.then(d=>{if(live)setDoc(d)}).catch((e:unknown)=>{if(live)setError('PDF 无法打开'+(e instanceof Error&&e.message?`（${e.message}）`:''))});
+    const ctrl=new AbortController();
+    let task:ReturnType<typeof getDocument>|null=null;
+    void fetch('/api/files/'+fid+'/content',{signal:ctrl.signal,headers:{'X-PaperMind-Client':'workspace'}})
+      .then(async r=>{
+        if(!r.ok)throw new Error(`HTTP ${r.status}`);
+        const buf=await r.arrayBuffer();
+        if(!live)return;
+        task=getDocument({data:new Uint8Array(buf)});
+        const d=await task.promise;
+        if(live)setDoc(d);
+      })
+      .catch((e:unknown)=>{
+        if(!live||(e instanceof DOMException&&e.name==='AbortError'))return;
+        setError('PDF 无法打开'+(e instanceof Error&&e.message?`（${e.message}）`:''));
+      });
     void refreshParseState(fid).catch(e=>{if(live)setError(e.message)});
     void listHighlights(fid).then(rows=>{if(live&&fileRef.current===fid)setHighlights(rows)}).catch(()=>{});
-    return()=>{live=false;void task.destroy()};
+    return()=>{live=false;ctrl.abort();void task?.destroy()};
   },[fid]);
 
   const busy=!!job&&['queued','running'].includes(job.status);

@@ -1,5 +1,5 @@
 import {memo,useEffect,useRef,useState} from 'react';
-import {TextLayer,type PDFDocumentProxy,type PageViewport} from 'pdfjs-dist';
+import {TextLayer,type PDFDocumentProxy,type PageViewport} from 'pdfjs-dist/legacy/build/pdf.mjs';
 import type {Region} from '../services/api';
 import type {Highlight} from '../services/highlights';
 import {regionToViewport} from '../services/coordinates';
