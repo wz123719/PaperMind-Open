@@ -314,3 +314,40 @@ def test_unified_workspace_preferences_and_task_model_reset(client):
 
     reset = client.delete('/v1/task-model-settings/translation')
     assert reset.status_code == 200 and reset.json()['source'] == 'workspace'
+
+
+def test_arxiv_import_falls_back_to_abs_page_on_api_403(tmp_path):
+    import httpx
+    from backend import arxiv
+    from conftest import pdf_bytes
+
+    pdf_data = pdf_bytes(arxiv='2401.01234v2')
+    abs_html = (
+        '<html><head>'
+        '<meta name="citation_title" content="Fallback Paper Title"/>'
+        '<meta name="citation_author" content="Alice Smith"/>'
+        '<meta name="citation_author" content="Bob Chen"/>'
+        '<meta name="citation_date" content="2024/01/05"/>'
+        '<meta name="citation_arxiv_id" content="2401.01234"/>'
+        '<meta name="citation_doi" content="10.1000/test-doi"/>'
+        '</head><body><a href="/abs/2401.01234v1">[v1]</a><a href="/abs/2401.01234v2">[v2]</a></body></html>'
+    )
+
+    def handler(request):
+        if request.url.host == 'export.arxiv.org':
+            return httpx.Response(403, text='403 Forbidden')
+        if request.url.path == '/abs/2401.01234':
+            return httpx.Response(200, text=abs_html)
+        if request.url.path == '/pdf/2401.01234v2':
+            return httpx.Response(200, content=pdf_data)
+        return httpx.Response(404)
+
+    out = tmp_path / 'out.pdf'
+    payload = arxiv.normalize('arXiv:2401.01234')
+    with httpx.Client(transport=httpx.MockTransport(handler)) as cl:
+        info = arxiv.download(payload, out, lambda _: None, client=cl)
+    assert info['canonical'] == '2401.01234v2'
+    assert info['title'] == 'Fallback Paper Title'
+    assert info['authors'] == ['Alice Smith', 'Bob Chen']
+    assert info['year'] == 2024 and info['doi'] == '10.1000/test-doi'
+    assert out.read_bytes() == pdf_data

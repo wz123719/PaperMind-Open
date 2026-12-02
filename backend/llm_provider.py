@@ -19,7 +19,21 @@ def strip_json_fence(raw: str) -> str:
 def trust_system_proxy(config: dict | None = None) -> bool:
     if isinstance(config, dict) and 'use_system_proxy' in config:
         return bool(config['use_system_proxy'])
-    return os.getenv('PAPERMIND_USE_SYSTEM_PROXY', '').lower() in ('1', 'true', 'yes', 'on')
+    env = os.getenv('PAPERMIND_USE_SYSTEM_PROXY', '').strip().lower()
+    if env in ('1', 'true', 'yes', 'on'):
+        return True
+    if env in ('0', 'false', 'no', 'off'):
+        return False
+    try:
+        from sqlalchemy import select
+        from .db import engine, reading_settings
+        with engine.connect() as conn:
+            saved = conn.execute(select(reading_settings.c.config).where(reading_settings.c.id == 'default')).scalar()
+        if isinstance(saved, dict) and 'use_system_proxy' in saved:
+            return bool(saved['use_system_proxy'])
+    except Exception:
+        pass
+    return False
 
 
 def resolve_secret(config: dict, *, scope: str = 'workspace', missing_exc=ValueError) -> str:
