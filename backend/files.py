@@ -51,32 +51,57 @@ def inspect_pdf(path):
         if f.read(5) != b'%PDF-':
             raise ValueError('文件不是有效 PDF')
     try:
-        reader = PdfReader(path, strict=False)
-        if reader.is_encrypted:
-            raise ValueError('本轮不支持加密 PDF')
-        count = len(reader.pages)
-        if not count:
-            raise ValueError('PDF 没有页面')
-        for page in reader.pages:
-            _ = page.mediabox
-        m = reader.metadata or {}
-        info = {'title': str(m.get('/Title') or '').strip() or None,
-                'authors': [str(m['/Author'])] if m.get('/Author') else None,
-                'year': None, 'doi': None, 'arxiv_id': None, 'arxiv_version': None}
-        # Only explicit identifier fields establish identity, never title similarity.
-        doi = normalize_doi(str(m.get('/DOI') or ''))
-        if doi and re.fullmatch(r'10\.\d{4,9}/\S+', doi):
-            info['doi'] = doi
-        if m.get('/arXivID'):
-            try:
-                info.update(normalize(str(m['/arXivID'])))
-            except ValueError:
-                pass
-        return info, count, size
+        with path.open('rb') as stream:
+            reader = PdfReader(stream, strict=False)
+            if reader.is_encrypted:
+                # Many academic publisher PDFs (IEEE/Elsevier/Springer/CNKI) set an owner
+                # permission lock with an empty user password; allow reading those cleanly.
+                try:
+                    unlocked = reader.decrypt('')
+                except Exception:
+                    unlocked = 0
+                if not unlocked:
+                    raise ValueError('该 PDF 需要打开密码，暂不支持加密 PDF')
+            count = len(reader.pages)
+            if not count:
+                raise ValueError('PDF 没有页面')
+            for page in reader.pages:
+                _ = page.mediabox
+            m = reader.metadata or {}
+            info = {'title': str(m.get('/Title') or '').strip() or None,
+                    'authors': [str(m['/Author'])] if m.get('/Author') else None,
+                    'year': None, 'doi': None, 'arxiv_id': None, 'arxiv_version': None}
+            # Only explicit identifier fields establish identity, never title similarity.
+            doi = normalize_doi(str(m.get('/DOI') or ''))
+            if doi and re.fullmatch(r'10\.\d{4,9}/\S+', doi):
+                info['doi'] = doi
+            if m.get('/arXivID'):
+                try:
+                    info.update(normalize(str(m['/arXivID'])))
+                except ValueError:
+                    pass
+            return info, count, size
     except ValueError:
         raise
-    except Exception as exc:
-        raise ValueError('PDF 结构损坏或无法打开') from exc
+    except Exception as pypdf_exc:
+        # Fallback to PyMuPDF for non-standard/publisher PDFs that pypdf fails to parse.
+        try:
+            import fitz
+            with fitz.open(stream=path.read_bytes(), filetype='pdf') as doc:
+                if doc.needs_pass:
+                    raise ValueError('该 PDF 需要打开密码，暂不支持加密 PDF')
+                count = doc.page_count
+                if not count:
+                    raise ValueError('PDF 没有页面')
+                meta = doc.metadata or {}
+                info = {'title': (meta.get('title') or '').strip() or None,
+                        'authors': [meta['author'].strip()] if (meta.get('author') or '').strip() else None,
+                        'year': None, 'doi': None, 'arxiv_id': None, 'arxiv_version': None}
+                return info, count, size
+        except ValueError:
+            raise
+        except Exception as exc:
+            raise ValueError('PDF 结构损坏或无法打开') from pypdf_exc
 
 def save_pdf(path: Path, source: str, metadata=None, lease=None):
     """Hash-addressed rename + serialized identity/version allocation.

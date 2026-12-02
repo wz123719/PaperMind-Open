@@ -1,7 +1,24 @@
 import asyncio
 import json
+import mimetypes
 import os
 import time
+
+# Force critical web asset MIME types regardless of Windows Registry state
+# (clean Windows machines without Node.js often lack .mjs -> text/javascript,
+# which breaks PDF.js ES module worker loading).
+mimetypes.init()
+for _ext, _mime in (
+    ('.js', 'text/javascript'),
+    ('.mjs', 'text/javascript'),
+    ('.css', 'text/css'),
+    ('.svg', 'image/svg+xml'),
+    ('.woff', 'font/woff'),
+    ('.woff2', 'font/woff2'),
+    ('.wasm', 'application/wasm'),
+):
+    mimetypes.types_map[_ext] = _mime
+    mimetypes.add_type(_mime, _ext)
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, UploadFile, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse, JSONResponse

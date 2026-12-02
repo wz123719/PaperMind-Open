@@ -115,7 +115,7 @@ export function Reader({paper,onBack}:{paper:Paper;onBack:()=>void}){
     setCurrent(null);setRuns([]);setJob(null);setSource(null);setSourceJob(null);setError('');setSelection(null);setPassageSelection(null);setHighlights([]);setHlNotice(null);setHits([]);setLocated('');
     let live=true;
     const task=getDocument('/api/files/'+fid+'/content');
-    task.promise.then(d=>{if(live)setDoc(d)}).catch(()=>{if(live)setError('PDF 无法打开')});
+    task.promise.then(d=>{if(live)setDoc(d)}).catch((e:unknown)=>{if(live)setError('PDF 无法打开'+(e instanceof Error&&e.message?`（${e.message}）`:''))});
     void refreshParseState(fid).catch(e=>{if(live)setError(e.message)});
     void listHighlights(fid).then(rows=>{if(live&&fileRef.current===fid)setHighlights(rows)}).catch(()=>{});
     return()=>{live=false;void task.destroy()};

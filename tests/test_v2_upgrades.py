@@ -371,3 +371,31 @@ def test_worker_execute_sanitizes_lane_worker_id_for_windows_temp_replace(client
     claimed = queue.claim('worker-1234:interactive', job_types=('arxiv_import',))
     execute(claimed, 'worker-1234:interactive', downloader)
     assert queue.get_job(jid)['status'] == 'succeeded'
+
+
+def test_mjs_mime_type_forced_and_owner_locked_pdf_supported(client, tmp_path):
+    import io
+    import mimetypes
+    from pypdf import PdfWriter
+    import backend.app  # noqa: F401
+
+    assert mimetypes.guess_type('pdf.worker.min.mjs')[0] == 'text/javascript'
+    assert mimetypes.guess_type('font.woff2')[0] == 'font/woff2'
+
+    # Create a publisher-style owner-locked PDF with empty user password
+    w = PdfWriter()
+    w.add_blank_page(612, 792)
+    w.encrypt(user_password='', owner_password='publisher-owner-lock')
+    buf = io.BytesIO()
+    w.write(buf)
+    res = client.post('/papers', files={'file': ('ieee-paper.pdf', buf.getvalue(), 'application/pdf')})
+    assert res.status_code == 201
+
+    # Truly user-password-protected PDF is still cleanly rejected with 422
+    w2 = PdfWriter()
+    w2.add_blank_page(612, 792)
+    w2.encrypt(user_password='secret-open-password', owner_password='owner')
+    buf2 = io.BytesIO()
+    w2.write(buf2)
+    res2 = client.post('/papers', files={'file': ('locked.pdf', buf2.getvalue(), 'application/pdf')})
+    assert res2.status_code == 422
