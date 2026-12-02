@@ -1,6 +1,7 @@
 .venv/
 node_modules/
 dist/
+packaging/cache/
 storage/*
 !storage/.gitkeep
 __pycache__/

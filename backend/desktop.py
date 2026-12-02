@@ -17,6 +17,7 @@ from urllib.request import ProxyHandler, build_opener
 import uuid
 import webbrowser
 
+from .db import STORAGE
 from .process_guard import start_owned, stop_owned
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,7 +89,7 @@ def launch_desktop(port: int | None = None, check_only: bool = False, no_window:
         raise RuntimeError('未找到前端构建产物 frontend/dist，请先运行 setup.ps1 构建界面')
     chosen_port = pick_port(port or 8765)
     url = f'http://{HOST}:{chosen_port}'
-    log_root = ROOT / 'storage' / 'runtime-logs'
+    log_root = STORAGE / 'runtime-logs'
     prune_old_logs(log_root, keep=10)
     logs = log_root / f'desktop-{uuid.uuid4().hex[:12]}'
     logs.mkdir(parents=True, exist_ok=True)
@@ -127,7 +128,7 @@ def launch_desktop(port: int | None = None, check_only: bool = False, no_window:
             app_url = f'{url}/?v={version_tag}'
             edge = find_edge_binary()
             if edge:
-                profile = ROOT / 'storage' / 'desktop-webview-profile'
+                profile = STORAGE / 'desktop-webview-profile'
                 profile.mkdir(parents=True, exist_ok=True)
                 app_proc = subprocess.Popen(
                     [

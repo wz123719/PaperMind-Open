@@ -9,10 +9,31 @@ from sqlalchemy import (JSON, Column, Float, ForeignKey, Integer, MetaData, Stri
                         Table, UniqueConstraint, create_engine, event)
 
 ROOT = Path(__file__).resolve().parents[1]
-STORAGE = Path(os.getenv('PAPERMIND_STORAGE', str(ROOT / 'storage'))).resolve()
+
+
+def _resolve_storage() -> Path:
+    explicit = os.getenv('PAPERMIND_STORAGE')
+    if explicit:
+        path = Path(explicit).resolve()
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+    candidate = (ROOT / 'storage').resolve()
+    try:
+        candidate.mkdir(parents=True, exist_ok=True)
+        probe = candidate / f'.write-probe-{os.getpid()}'
+        probe.write_bytes(b'')
+        probe.unlink(missing_ok=True)
+        return candidate
+    except OSError:
+        base = os.getenv('LOCALAPPDATA') or str(Path.home())
+        fallback = (Path(base) / 'PaperMind' / 'storage').resolve()
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
+
+
+STORAGE = _resolve_storage()
 MAX_BYTES = int(os.getenv('PAPERMIND_MAX_BYTES', str(50 * 1024 * 1024)))
 LEASE_SECONDS = int(os.getenv('PAPERMIND_LEASE_SECONDS', '30'))
-STORAGE.mkdir(parents=True, exist_ok=True)
 engine = create_engine('sqlite:///' + str(STORAGE / 'papermind.sqlite3'),
                        connect_args={'check_same_thread': False, 'timeout': 30})
 
